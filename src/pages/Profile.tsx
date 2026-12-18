@@ -103,7 +103,7 @@ export function Profile() {
                 <div className="flex-1">
                   <WorkCard work={w} />
                 </div>
-                <OwnerActions work={w} />
+                {!w.teamId && <OwnerActions work={w} />}
               </div>
             ))}
           </div>

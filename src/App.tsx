@@ -16,6 +16,8 @@ import { EntrySurvey } from '@/pages/EntrySurvey'
 import { ExitSurvey } from '@/pages/ExitSurvey'
 import { Admin } from '@/pages/Admin'
 import { Textbook } from '@/pages/Textbook'
+import { EditWork } from '@/pages/EditWork'
+import { Team } from '@/pages/Team'
 import { NotFound } from '@/pages/NotFound'
 
 const router = createBrowserRouter(
@@ -28,6 +30,8 @@ const router = createBrowserRouter(
         { path: '/community', element: <Community /> },
         { path: '/work/:id', element: <WorkDetail /> },
         { path: '/work/:id/contribute', element: <Contribute /> },
+        { path: '/work/:id/edit', element: <EditWork /> },
+        { path: '/team', element: <Team /> },
         { path: '/library', element: <Library /> },
         { path: '/textbook', element: <Textbook /> },
         { path: '/profile', element: <Profile /> },

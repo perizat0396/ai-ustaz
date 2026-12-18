@@ -5,6 +5,9 @@ import { useStore } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n'
 import { MaterialRenderer } from '@/components/MaterialRenderer'
+import { Reviews } from '@/components/Reviews'
+import { Versions } from '@/components/Versions'
+import { useCanEdit, WorkTeamBar } from '@/components/WorkTeamBar'
 import { OwnerActions } from '@/components/OwnerActions'
 import { TypeIcon } from '@/components/TypeIcon'
 import { Avatar, Badge, Button, EmptyState } from '@/components/ui'
@@ -22,10 +25,11 @@ import {
 export function WorkDetail() {
   const { id = '' } = useParams()
   const navigate = useNavigate()
-  const { getWork, toggleLike, toggleSave, addComment, addView } = useStore()
+  const { getWork, toggleLike, toggleSave, addComment, addView, acceptContribution } = useStore()
   const { session, profile } = useAuth()
   const { t, lang, tType, tInst, tLang, tDiff, tSubject, tGrade, tTitle, tSummary, tRole } = useI18n()
   const work = getWork(id)
+  const canEdit = useCanEdit(work)
   const [actionError, setActionError] = useState<string | null>(null)
 
   const requireLogin = (fn: () => Promise<unknown>) => {
@@ -57,7 +61,6 @@ export function WorkDetail() {
   }
 
   const m = work.material
-
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <Link
@@ -160,7 +163,9 @@ export function WorkDetail() {
         </div>
       </div>
 
-      {profile && work.author.id === profile.id && (
+      <WorkTeamBar work={work} />
+
+      {profile && work.author.id === profile.id && !work.teamId && (
         <div className="card p-4">
           <OwnerActions work={work} onDone={() => navigate('/profile')} />
         </div>
@@ -192,6 +197,9 @@ export function WorkDetail() {
           </ul>
         </div>
       )}
+
+      <Reviews work={work} />
+      <Versions work={work} />
 
       <div className="card p-5">
         <p className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-white">
@@ -229,6 +237,19 @@ export function WorkDetail() {
                   </div>
                   <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{c.note}</p>
                   <p className="text-xs text-slate-400">{t('work.plusItems', { n: c.addedItems })}</p>
+                  {c.addition && (
+                    <details className="mt-2 text-sm">
+                      <summary className="cursor-pointer font-medium text-brand-600 dark:text-brand-400">{t('team.showAddition')}</summary>
+                      <div className="mt-2">
+                        <MaterialRenderer material={c.addition} />
+                      </div>
+                    </details>
+                  )}
+                  {canEdit && c.status === 'pending' && (
+                    <Button size="sm" variant="secondary" className="mt-2" onClick={() => requireLogin(() => acceptContribution(c.id))}>
+                      <IconCheck width={13} height={13} /> {t('team.accept')}
+                    </Button>
+                  )}
                 </div>
               </li>
             ))}

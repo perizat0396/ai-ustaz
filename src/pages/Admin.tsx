@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
+import { ActivityExport } from '@/components/ActivityExport'
 import { EmptyState, Spinner, Button } from '@/components/ui'
 import { IconArrowLeft } from '@/components/Icon'
 
@@ -234,6 +235,8 @@ export function Admin() {
           </Button>
         </div>
       </div>
+
+      <ActivityExport />
 
       {rows.length === 0 ? (
         <EmptyState title={t('admin.noData')} />

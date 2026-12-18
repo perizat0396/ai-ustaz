@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import type { Comment, Contribution, Material, UserRef, Work } from '@/types'
+import type { Comment, Contribution, Material, Review, Team, UserRef, Visibility, Work, WorkVersion } from '@/types'
 import { useAuth } from './auth'
 import { supabase } from './supabase'
 
@@ -28,7 +28,7 @@ async function loadWorks(userId: string | undefined): Promise<Work[]> {
   const { data: workRows, error } = await supabase
     .from('works')
     .select(
-      'id, material, published_at, views, forked_from_id, forked_from_title, forked_from_author, author:profiles!works_author_id_fkey(id, name, role, avatar_color)',
+      'id, material, published_at, views, team_id, visibility, version, forked_from_id, forked_from_title, forked_from_author, author:profiles!works_author_id_fkey(id, name, role, avatar_color)',
     )
     .order('published_at', { ascending: false })
   if (error) throw new Error(error.message)
@@ -37,6 +37,9 @@ async function loadWorks(userId: string | undefined): Promise<Work[]> {
     material: Material
     published_at: string
     views: number
+    team_id: string | null
+    visibility: Visibility
+    version: number
     forked_from_id: string | null
     forked_from_title: string | null
     forked_from_author: string | null
@@ -45,7 +48,7 @@ async function loadWorks(userId: string | undefined): Promise<Work[]> {
   const ids = rows.map((w) => w.id)
   if (ids.length === 0) return []
 
-  const [{ data: likeRows }, { data: commentRows }, { data: contribRows }, saveRes] =
+  const [{ data: likeRows }, { data: commentRows }, { data: contribRows }, { data: reviewRows }, saveRes] =
     await Promise.all([
       supabase.from('likes').select('work_id, user_id').in('work_id', ids),
       supabase
@@ -56,8 +59,13 @@ async function loadWorks(userId: string | undefined): Promise<Work[]> {
       supabase
         .from('contributions')
         .select(
-          'id, work_id, note, added_items, status, created_at, author:profiles!contributions_author_id_fkey(id, name, role, avatar_color)',
+          'id, work_id, note, added_items, status, addition, created_at, author:profiles!contributions_author_id_fkey(id, name, role, avatar_color)',
         )
+        .in('work_id', ids)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('reviews')
+        .select('id, work_id, version, scores, reasons, proposal, total, created_at, author:profiles!reviews_author_id_fkey(id, name, role, avatar_color)')
         .in('work_id', ids)
         .order('created_at', { ascending: true }),
       userId
@@ -93,6 +101,7 @@ async function loadWorks(userId: string | undefined): Promise<Work[]> {
     note: string
     added_items: number
     status: 'pending' | 'merged'
+    addition: Material | null
     created_at: string
     author: ProfileRow | null
   }>) {
@@ -103,9 +112,36 @@ async function loadWorks(userId: string | undefined): Promise<Work[]> {
       note: c.note,
       addedItems: c.added_items,
       status: c.status,
+      addition: c.addition ?? undefined,
       createdAt: Date.parse(c.created_at),
     })
     contribByWork.set(c.work_id, list)
+  }
+
+  const reviewsByWork = new Map<string, Review[]>()
+  for (const x of (reviewRows ?? []) as unknown as Array<{
+    id: string
+    work_id: string
+    version: number
+    scores: number[]
+    reasons: string[]
+    proposal: string
+    total: number
+    created_at: string
+    author: ProfileRow | null
+  }>) {
+    const list = reviewsByWork.get(x.work_id) ?? []
+    list.push({
+      id: x.id,
+      author: toUserRef(x.author),
+      version: x.version,
+      scores: x.scores,
+      reasons: x.reasons,
+      proposal: x.proposal,
+      total: x.total,
+      createdAt: Date.parse(x.created_at),
+    })
+    reviewsByWork.set(x.work_id, list)
   }
 
   return rows.map((w) => ({
@@ -119,6 +155,10 @@ async function loadWorks(userId: string | undefined): Promise<Work[]> {
     views: w.views,
     comments: commentsByWork.get(w.id) ?? [],
     contributions: contribByWork.get(w.id) ?? [],
+    reviews: reviewsByWork.get(w.id) ?? [],
+    teamId: w.team_id ?? undefined,
+    visibility: w.visibility,
+    version: w.version,
     forkedFrom: w.forked_from_id
       ? { id: w.forked_from_id, title: w.forked_from_title ?? '', author: w.forked_from_author ?? '' }
       : undefined,
@@ -137,7 +177,51 @@ async function loadDrafts(userId: string): Promise<Material[]> {
   return (data ?? []).map((d) => ({ ...(d.material as Material), id: d.id }))
 }
 
+async function loadTeams(): Promise<Team[]> {
+  const { data, error } = await supabase
+    .from('teams')
+    .select('id, name, code, team_members(profiles(id, name, role, avatar_color))')
+    .order('name')
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as unknown as Array<{
+    id: string
+    name: string
+    code: string
+    team_members: Array<{ profiles: ProfileRow | null }>
+  }>).map((x) => ({
+    id: x.id,
+    name: x.name,
+    code: x.code,
+    members: x.team_members.map((m) => toUserRef(m.profiles)),
+  }))
+}
+
+/** Все версии работы: от черновика ИИ до текущей. */
+export async function loadVersions(workId: string): Promise<WorkVersion[]> {
+  const { data, error } = await supabase
+    .from('work_versions')
+    .select('version, material, note, created_at, author:profiles!work_versions_author_id_fkey(id, name, role, avatar_color)')
+    .eq('work_id', workId)
+    .order('version', { ascending: false })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as unknown as Array<{
+    version: number
+    material: Material
+    note: string
+    created_at: string
+    author: ProfileRow | null
+  }>).map((v) => ({ ...v, author: toUserRef(v.author), createdAt: Date.parse(v.created_at) }))
+}
+
 interface StoreValue {
+  /** Команды пользователя (у исследователя — все). */
+  teams: Team[]
+  createTeam: (name: string) => Promise<void>
+  joinTeam: (code: string, participantCode: string) => Promise<void>
+  submitReview: (workId: string, scores: number[], reasons: string[], proposal: string) => Promise<void>
+  saveVersion: (work: Work, material: Material, note: string) => Promise<void>
+  setVisibility: (workId: string, v: Visibility) => Promise<void>
+  acceptContribution: (id: string) => Promise<void>
   works: Work[]
   drafts: Material[]
   loading: boolean
@@ -148,12 +232,12 @@ interface StoreValue {
   deleteWork: (id: string) => Promise<void>
   /** Снять свою публикацию с сообщества: материал возвращается в черновики. */
   unpublishWork: (id: string) => Promise<void>
-  publish: (m: Material, forkedFrom?: Work) => Promise<void>
+  publish: (m: Material, forkedFrom?: Work, teamId?: string) => Promise<void>
   toggleLike: (id: string) => Promise<void>
   toggleSave: (id: string) => Promise<void>
   addView: (id: string) => Promise<void>
   addComment: (id: string, body: string) => Promise<void>
-  addContribution: (id: string, note: string, addedItems: number) => Promise<void>
+  addContribution: (id: string, note: string, addedItems: number, addition?: Material) => Promise<void>
   getWork: (id: string) => Work | undefined
 }
 
@@ -164,6 +248,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const userId = session?.user?.id
   const [works, setWorks] = useState<Work[]>([])
   const [drafts, setDrafts] = useState<Material[]>([])
+  const [teams, setTeams] = useState<Team[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -175,11 +260,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let cancelled = false
     setLoading(true)
     setLoadError(null)
-    Promise.all([loadWorks(userId), userId ? loadDrafts(userId) : Promise.resolve([])])
-      .then(([w, d]) => {
+    Promise.all([
+      loadWorks(userId),
+      userId ? loadDrafts(userId) : Promise.resolve([]),
+      userId ? loadTeams() : Promise.resolve([]),
+    ])
+      .then(([w, d, tm]) => {
         if (cancelled) return
         setWorks(w)
         setDrafts(d)
+        setTeams(tm)
       })
       .catch((e) => {
         if (!cancelled) setLoadError(e instanceof Error ? e.message : String(e))
@@ -195,8 +285,49 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return userId
   }
 
+  const rpc = async (fn: string, args: Record<string, unknown>) => {
+    requireAuth()
+    const { error } = await supabase.rpc(fn, args)
+    if (error) throw new Error(error.message)
+  }
+
   const value = useMemo<StoreValue>(
     () => ({
+      teams,
+
+      createTeam: async (name) => {
+        requireAuth()
+        const { error } = await supabase.from('teams').insert({ name: name.trim() })
+        if (error) throw new Error(error.message)
+        setTeams(await loadTeams())
+      },
+
+      joinTeam: async (code, participantCode) => {
+        await rpc('join_team', { p_code: code, p_participant: participantCode || null })
+        setTeams(await loadTeams())
+        await refreshWorks()
+      },
+
+      submitReview: async (workId, scores, reasons, proposal) => {
+        await rpc('submit_review', { p_work: workId, p_scores: scores, p_reasons: reasons, p_proposal: proposal })
+        await refreshWorks()
+      },
+
+      saveVersion: async (work, material, note) => {
+        await rpc('save_version', { p_work: work.id, p_base: work.version, p_material: material, p_note: note })
+        await refreshWorks()
+      },
+
+      setVisibility: async (workId, v) => {
+        await rpc('set_work_visibility', { p_work: workId, p_visibility: v })
+        await refreshWorks()
+      },
+
+      acceptContribution: async (id) => {
+        await rpc('accept_contribution', { p_id: id })
+        await refreshWorks()
+      },
+
       works,
       drafts,
       loading,
@@ -258,7 +389,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setDrafts((d) => [{ ...w.material, id: draft.id }, ...d])
       },
 
-      publish: async (m, forkedFrom) => {
+      publish: async (m, forkedFrom, teamId) => {
         const uid = requireAuth()
         const { error } = await supabase.from('works').insert({
           author_id: uid,
@@ -266,6 +397,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           forked_from_id: forkedFrom?.id,
           forked_from_title: forkedFrom?.material.title,
           forked_from_author: forkedFrom?.author.name,
+          ...(teamId ? { team_id: teamId, visibility: 'team' } : {}),
         })
         if (error) throw new Error(error.message)
         // Материал, ставший публикацией, больше не черновик (если он им был).
@@ -318,11 +450,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setWorks((ws) => ws.map((x) => (x.id === id ? { ...x, comments: [...x.comments, comment] } : x)))
       },
 
-      addContribution: async (id, note, addedItems) => {
+      addContribution: async (id, note, addedItems, addition) => {
         const uid = requireAuth()
         const { data, error } = await supabase
           .from('contributions')
-          .insert({ work_id: id, author_id: uid, note, added_items: addedItems })
+          .insert({ work_id: id, author_id: uid, note, added_items: addedItems, addition: addition ?? null })
           .select('id, created_at')
           .single()
         if (error) throw new Error(error.message)
@@ -332,6 +464,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           note,
           addedItems,
           status: 'pending',
+          addition,
           createdAt: Date.parse(data.created_at),
         }
         setWorks((ws) =>
@@ -341,7 +474,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
       getWork: (id) => works.find((w) => w.id === id),
     }),
-    [works, drafts, loading, loadError, profile, refreshWorks],
+    [works, drafts, teams, loading, loadError, profile, refreshWorks],
   )
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>

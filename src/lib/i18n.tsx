@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { teamKk, teamRu } from './i18n-team'
 import type { Difficulty, EducationLevel, Lang, Material, MaterialType, UserRole } from '@/types'
 
 /* --------------------------------------------------------------------------
@@ -1144,7 +1145,7 @@ const kk: Dict = {
   'auth.requiredDesc': 'Материал жариялау, пікір қалдыру және сақтау үшін аккаунтқа кіріңіз.',
 }
 
-const DICTS: Record<UILang, Dict> = { ru, kk }
+const DICTS: Record<UILang, Dict> = { ru: { ...ru, ...teamRu }, kk: { ...kk, ...teamKk } }
 
 export const USER_ROLES: UserRole[] = [
   'school_teacher',

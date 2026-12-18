@@ -6,6 +6,7 @@ import { generateFlashcards, generateQuiz } from '@/lib/ai'
 import { useStore } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import { SourcePicker } from '@/components/SourcePicker'
+import { PublishTarget, usePublishTarget } from '@/components/PublishTarget'
 import { MaterialRenderer } from '@/components/MaterialRenderer'
 import { Avatar, Button, EmptyState, Field, Spinner } from '@/components/ui'
 import { IconCheck, IconFork, IconSpark } from '@/components/Icon'
@@ -48,6 +49,7 @@ export function Contribute() {
   const [addition, setAddition] = useState<Material | null>(null)
   const [genError, setGenError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
+  const [target, setTarget] = usePublishTarget()
 
   const baseParams = useMemo<GenerationParams | null>(() => {
     if (!work) return null
@@ -198,12 +200,13 @@ export function Contribute() {
                 {t('contribute.previewOf', { n: countItems(addition) })}
               </div>
               <MaterialRenderer material={addition} />
+              <PublishTarget value={target} onChange={setTarget} />
 
               <div className="flex flex-wrap gap-3">
                 <Button
                   disabled={!note.trim()}
                   onClick={() => {
-                    addContribution(work.id, note.trim(), countItems(addition))
+                    addContribution(work.id, note.trim(), countItems(addition), addition)
                       .then(() => setDone(true))
                       .catch((e) => setGenError(e instanceof Error ? e.message : String(e)))
                   }}
@@ -213,7 +216,7 @@ export function Contribute() {
                 <Button
                   variant="secondary"
                   onClick={() => {
-                    publish(addition, work)
+                    publish(addition, work, target || undefined)
                       .then(() => navigate('/community'))
                       .catch((e) => setGenError(e instanceof Error ? e.message : String(e)))
                   }}

@@ -279,7 +279,38 @@ export interface Contribution {
   note: string
   addedItems: number
   status: 'merged' | 'pending'
+  addition?: Material
   createdAt: number
+}
+
+/** public — всем, network — участникам всех команд, team — только своей команде. */
+export type Visibility = 'public' | 'network' | 'team'
+
+/** Рецензия по протоколу экспертизы: 6 критериев × 0–2 балла с обоснованием. */
+export interface Review {
+  id: string
+  author: UserRef
+  version: number
+  scores: number[]
+  reasons: string[]
+  proposal: string
+  total: number
+  createdAt: number
+}
+
+export interface WorkVersion {
+  version: number
+  material: Material
+  author: UserRef
+  note: string
+  createdAt: number
+}
+
+export interface Team {
+  id: string
+  name: string
+  code: string
+  members: UserRef[]
 }
 
 export interface Work {
@@ -293,6 +324,12 @@ export interface Work {
   views: number
   comments: Comment[]
   contributions: Contribution[]
+  /** Команда, если работа создана в командном пространстве. */
+  teamId?: string
+  visibility: Visibility
+  /** Номер текущей версии; версия 1 — исходный черновик ИИ. */
+  version: number
+  reviews: Review[]
   forkedFrom?: { id: string; title: string; author: string }
 }
 

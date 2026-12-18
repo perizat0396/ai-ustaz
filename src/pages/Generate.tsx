@@ -33,6 +33,7 @@ import { useStore } from '@/lib/store'
 import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n'
 import { SourcePicker } from '@/components/SourcePicker'
+import { PublishTarget, usePublishTarget } from '@/components/PublishTarget'
 import { MaterialRenderer } from '@/components/MaterialRenderer'
 import { TypeIconChip } from '@/components/TypeIcon'
 import { Badge, Button, Field, Spinner } from '@/components/ui'
@@ -141,6 +142,7 @@ export function Generate() {
   const [progress, setProgress] = useState<GenProgress | null>(null)
   const [result, setResult] = useState<Material | null>(null)
   const [genError, setGenError] = useState<string | null>(null)
+  const [target, setTarget] = usePublishTarget()
   const [saved, setSaved] = useState<'draft' | 'published' | null>(null)
 
   const set = <K extends keyof GenerationParams>(k: K, v: GenerationParams[K]) =>
@@ -780,7 +782,8 @@ export function Generate() {
                     >
                       <IconArrowLeft width={15} height={15} /> {t('gen.changeParams')}
                     </Button>
-                    <div className="ml-auto flex gap-2">
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                      <PublishTarget value={target} onChange={setTarget} />
                       <Button
                         variant="secondary"
                         disabled={saved === 'draft' || !session}
@@ -795,7 +798,7 @@ export function Generate() {
                       <Button
                         disabled={!session}
                         onClick={() => {
-                          publish(result)
+                          publish(result, undefined, target || undefined)
                             .then(() => setSaved('published'))
                             .catch((e) => setGenError(e instanceof Error ? e.message : String(e)))
                         }}

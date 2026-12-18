@@ -1,6 +1,7 @@
 import { Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import { useI18n } from '@/lib/i18n'
+import { pendingTeamCode, rememberTeamCode } from '@/lib/teamCode'
 import { Navbar } from './Navbar'
 
 /**
@@ -29,10 +30,14 @@ export function Layout() {
   const isPublic = PUBLIC_PATHS.includes(location.pathname)
   const fullScreen = FULL_SCREEN_PATHS.includes(location.pathname)
 
+  // Ссылка-приглашение в команду переживает регистрацию и входную анкету.
+  if (location.pathname === '/team') rememberTeamCode(location.search)
   if (!isPublic && session === null) {
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   }
   if (mustSurvey) return <Navigate to="/survey/entry" replace />
+
+  if (session && location.pathname === '/' && pendingTeamCode()) return <Navigate to="/team" replace />
 
   return (
     <div className={fullScreen ? 'flex h-dvh flex-col' : 'flex min-h-full flex-col'}>

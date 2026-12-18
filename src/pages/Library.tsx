@@ -5,6 +5,7 @@ import { classForType, cx, timeAgo } from '@/lib/utils'
 import { useStore } from '@/lib/store'
 import { useI18n } from '@/lib/i18n'
 import { WorkCard } from '@/components/WorkCard'
+import { PublishTarget, usePublishTarget } from '@/components/PublishTarget'
 import { MaterialRenderer } from '@/components/MaterialRenderer'
 import { TypeIcon } from '@/components/TypeIcon'
 import { Badge, Button, EmptyState } from '@/components/ui'
@@ -107,6 +108,7 @@ export function DraftCard({ draft }: { draft: Material }) {
   const { publish, deleteDraft } = useStore()
   const { t, lang, tType, tInst, tGrade, tSubject } = useI18n()
   const [open, setOpen] = useState(false)
+  const [target, setTarget] = usePublishTarget()
 
   return (
     <div className="card p-5">
@@ -121,11 +123,12 @@ export function DraftCard({ draft }: { draft: Material }) {
             {draft.engine} · {t('library.createdAgo', { ago: timeAgo(draft.createdAt, lang) })}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PublishTarget value={target} onChange={setTarget} />
           <Button size="sm" variant="secondary" onClick={() => setOpen((o) => !o)}>
             {open ? t('common.collapse') : t('common.open')}
           </Button>
-          <Button size="sm" onClick={() => void publish(draft)}>
+          <Button size="sm" onClick={() => void publish(draft, undefined, target || undefined)}>
             {t('common.publish')}
           </Button>
           <button
